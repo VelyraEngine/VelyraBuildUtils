@@ -45,6 +45,12 @@ updated, just like the CMake modules.
   ![Ubuntu Build](https://github.com/VelyraEngine/<Repo>/actions/workflows/ubuntu.yml/badge.svg?branch=main)
   ![Windows Build](https://github.com/VelyraEngine/<Repo>/actions/workflows/windows.yml/badge.svg?branch=main)
   ```
+- `ci/workflow-ubuntu-arm.yml`: the Ubuntu workflow on a native ARM64 runner (`ubuntu-24.04-arm`), used as
+  `.github/workflows/ubuntu-arm.yml` by the repos that must build for ARM64 (the Raspberry Pi of Redline):
+
+  ```markdown
+  ![Ubuntu ARM Build](https://github.com/VelyraEngine/<Repo>/actions/workflows/ubuntu-arm.yml/badge.svg?branch=main)
+  ```
 
 ## Docker reference platforms
 
