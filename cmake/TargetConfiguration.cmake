@@ -127,10 +127,19 @@ function(vl_configure_test_target TARGET_NAME)
         return()
     endif ()
     set(CTEST_NAME "C${TARGET_NAME}")
-    add_test(
-        NAME ${CTEST_NAME}
-        COMMAND ${PROOT} $<TARGET_FILE:${TARGET_NAME}>
-    )
+    if (PROOT)
+        add_test(
+            NAME ${CTEST_NAME}
+            COMMAND ${PROOT} $<TARGET_FILE:${TARGET_NAME}>
+        )
+    else ()
+        # Naming the target (instead of its file) makes CTest run it through CMAKE_CROSSCOMPILING_EMULATOR when that
+        # is set, such as Wine in the windows Docker image
+        add_test(
+            NAME ${CTEST_NAME}
+            COMMAND ${TARGET_NAME}
+        )
+    endif ()
 
     # Tests load their resources relative to the root of their own project
     set_tests_properties(${CTEST_NAME} PROPERTIES
