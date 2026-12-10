@@ -71,6 +71,11 @@ function(vl_find_or_fetch package_name url git_tag)
 endfunction()
 
 function(vl_fetch_gtest)
+    # Velyra tests use GTest only. gmock also fails to build with MSVC when fetched: there it compiles the GTest sources
+    # itself, using the variable gtest_SOURCE_DIR, which FetchContent points at the repo root instead of googletest/.
+    # Normal variables override the options of googletest (policy CMP0077), these only apply to this fetch.
+    set(BUILD_GMOCK OFF)
+    set(INSTALL_GTEST OFF)
     vl_find_or_fetch(
         GTest
         https://github.com/google/googletest.git
