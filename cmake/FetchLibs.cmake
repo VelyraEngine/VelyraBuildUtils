@@ -43,14 +43,20 @@ endfunction()
 function(vl_find_or_fetch package_name url git_tag)
     include(FetchContent)
 
-    find_package(${package_name} QUIET CONFIG)
+    if (VL_USE_SYSTEM_LIBS)
+        find_package(${package_name} QUIET CONFIG)
+    endif ()
 
     if (${package_name}_FOUND)
         message(STATUS "${Green}Using system-installed ${package_name}${ColorReset}")
         return()
     endif()
 
-    message(STATUS "${Yellow}Fetching ${package_name} from ${url}, consider installing it for faster CMake configuration${ColorReset}")
+    if (VL_USE_SYSTEM_LIBS)
+        message(STATUS "${Yellow}Fetching ${package_name} from ${url}, consider installing it for faster CMake configuration${ColorReset}")
+    else ()
+        message(STATUS "${Yellow}Fetching ${package_name} from ${url} (VL_USE_SYSTEM_LIBS is OFF)${ColorReset}")
+    endif ()
 
     # SYSTEM (CMake 3.25+): the include directories of fetched third-party libraries are passed as system includes
     # (-isystem, /external:I), so the strict warnings of Velyra targets are not reported for their headers. A

@@ -1,0 +1,116 @@
+# Reusable workflow for apps: builds, tests and packages the app on Ubuntu, and publishes the .deb as a GitHub release
+# when a tag v* is pushed. An app calls it with the few lines of ci/workflow-app.yml instead of copying the steps, so a
+# change here reaches every app at once.
+#
+# The steps run the scripts of the app's own VelyraBuildUtils submodule, the same version as the CMake modules it
+# builds with, so the submodule must be recent enough to have ci/package.sh.
+#
+# It only has a workflow_call trigger, so it never runs in VelyraBuildUtils itself.
+name: App
+
+on:
+  workflow_call:
+    inputs:
+      architectures:
+        description: 'JSON list of architectures to build for: amd64 (ubuntu-latest) and/or arm64 (ubuntu-24.04-arm)'
+        type: string
+        default: '["amd64"]'
+      build-type:
+        description: CMake build type of the build that is tested and packaged
+        type: string
+        default: Release
+      package:
+        description: Build the .deb, upload it as an artifact and publish it on tags v*
+        type: boolean
+        default: true
+      setup-script:
+        description: Script of the app run before configuring, e.g. ci/setup-vcan.sh
+        type: string
+        default: ''
+      test-package-script:
+        description: Script of the app run after packaging, with the package folder as argument, e.g. ci/test-package.sh
+        type: string
+        default: ''
+
+jobs:
+  build:
+    name: Build (${{ matrix.architecture }})
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: ${{ fromJSON(inputs.architectures) }}
+    # GitHub's ARM64 runners have no "latest" label, so the version is pinned
+    runs-on: ${{ matrix.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    env:
+      VL_BUILD_TYPE: ${{ inputs.build-type }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Check VelyraBuildUtils
+        run: |
+          if [[ ! -f VelyraBuildUtils/ci/package.sh ]]; then
+            echo "::error::The VelyraBuildUtils submodule is too old for this workflow, update it: git submodule update --remote VelyraBuildUtils"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: bash VelyraBuildUtils/ci/install-deps-linux.sh
+
+      - name: Set up
+        if: inputs.setup-script != ''
+        run: bash "${{ inputs.setup-script }}"
+
+      - name: Configure
+        # Fetched libraries are linked statically, so the package does not depend on what the runner image happens to have
+        run: bash VelyraBuildUtils/ci/configure.sh -DVL_USE_SYSTEM_LIBS=OFF
+
+      - name: Build
+        run: bash VelyraBuildUtils/ci/build.sh
+
+      - name: Test
+        run: bash VelyraBuildUtils/ci/test.sh
+
+      - name: Package
+        if: inputs.package
+        run: bash VelyraBuildUtils/ci/package.sh build-package
+
+      - name: Test package
+        if: inputs.package && inputs.test-package-script != ''
+        run: bash "${{ inputs.test-package-script }}" build-package
+
+      - name: Upload package
+        if: inputs.package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.repository.name }}-${{ matrix.architecture }}
+          path: build-package/*.deb
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: build
+    if: inputs.package && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    # The calling workflow must grant this too, see ci/workflow-app.yml
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # A re-run of the workflow replaces the packages of the existing release
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" packages/*.deb --clobber
+          else
+            gh release create "$TAG" packages/*.deb --title "$TAG" --generate-notes
+          fi

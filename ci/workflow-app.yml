@@ -1,0 +1,21 @@
+# Copy to .github/workflows/ubuntu.yml in an app, a repo that calls vl_package_app (see cmake/Packaging.cmake). All the
+# steps are in the reusable workflow .github/workflows/app.yml of VelyraBuildUtils, so this file never changes.
+#
+# Every push and pull request is built and tested, and the .deb is uploaded as an artifact of the run. Pushing a tag
+# v* also publishes the .deb as a GitHub release:
+#   git tag v1.2.0 && git push origin v1.2.0
+name: Ubuntu
+
+on: [push, pull_request]
+
+# The release job publishes the .deb, a called workflow can only get the permissions its caller has
+permissions:
+  contents: write
+
+jobs:
+  app:
+    uses: VelyraEngine/VelyraBuildUtils/.github/workflows/app.yml@main
+    # Everything below is optional, these are the defaults
+    with:
+      architectures: '["amd64"]' # '["amd64", "arm64"]' to also build for a Raspberry Pi
+      build-type: Release
